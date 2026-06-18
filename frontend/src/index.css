@@ -1,0 +1,113 @@
+﻿@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --color-wf-blue: #145ef5;
+  --color-wf-cyan: #0087a8;
+  --color-wf-green: #0f9f66;
+  --color-wf-red: #d93b52;
+
+  --color-wf-near-black: #122033;
+  --color-wf-gray-800: #1f324a;
+  --color-wf-gray-700: #40556f;
+  --color-wf-gray-300: #71839b;
+
+  --color-wf-border: #d8e1ec;
+  --color-wf-border-hover: #9eb0c7;
+  --color-wf-surface: #f4f8fc;
+
+  --font-wf: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono-wf: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-wf: 8px;
+  --radius-wf-lg: 14px;
+}
+
+:root {
+  --background: #f4f8fc;
+  --foreground: var(--color-wf-near-black);
+  font-family: var(--font-wf);
+  background: radial-gradient(circle at 0% 0%, #e8f1ff, transparent 35%),
+    radial-gradient(circle at 100% 0%, #dcf4f6, transparent 30%),
+    var(--background);
+  color: var(--foreground);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-wf-near-black);
+}
+
+input,
+select,
+textarea {
+  border: 1px solid var(--color-wf-border);
+  border-radius: var(--radius-wf);
+  padding: 10px 12px;
+  background: #fff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: rgba(20, 94, 245, 0.4);
+  box-shadow: 0 0 0 3px rgba(20, 94, 245, 0.14);
+}
+
+button {
+  cursor: pointer;
+}
+
+.wf-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--color-wf-gray-300);
+}
+
+.card-base {
+  border: 1px solid var(--color-wf-border);
+  border-radius: var(--radius-wf-lg);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 8px 25px rgba(15, 30, 52, 0.06);
+  backdrop-filter: blur(2px);
+}
+
+.card-gradient {
+  position: relative;
+  border: 1px solid #dbe7f2;
+  border-radius: 18px;
+  background: linear-gradient(125deg, #ffffff 0%, #e9f2ff 55%, #dcf5ff 100%);
+}
+
+.card-gradient::after {
+  content: "";
+  position: absolute;
+  right: -24px;
+  top: -24px;
+  width: 140px;
+  height: 140px;
+  border-radius: 9999px;
+  background: rgba(20, 94, 245, 0.1);
+  filter: blur(2px);
+}

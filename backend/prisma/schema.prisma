@@ -1,0 +1,462 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum UserRole {
+  PATIENT
+  DOCTOR
+  PHARMACIST
+  ADMIN
+  INSURANCE
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum FacilityType {
+  HOSPITAL
+  CLINIC
+  LAB
+  PHARMACY
+}
+
+enum VisitType {
+  OUTPATIENT
+  INPATIENT
+  EMERGENCY
+}
+
+enum Severity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum DiseaseStatus {
+  ACTIVE
+  RESOLVED
+}
+
+enum PrescriptionStatus {
+  ACTIVE
+  DISPENSED
+  EXPIRED
+  CANCELLED
+}
+
+enum AccessScope {
+  FULL
+  PRESCRIPTIONS
+  LAB_RESULTS
+  VISITS
+}
+
+enum AuditAction {
+  VIEW
+  CREATE
+  UPDATE
+  DELETE
+  SHARE
+}
+
+enum PaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+  REFUNDED
+}
+
+// ==================== NHÓM 1: DANH TÍNH & NGƯỜI DÙNG ====================
+
+model User {
+  id         String   @id @default(uuid())
+  didAddress String   @unique @map("did_address")   // Địa chỉ ví MetaMask — định danh chính
+  nonce      String   @default("")                   // Nonce ngẫu nhiên cho challenge-response
+  role       UserRole
+  displayName String? @map("display_name")          // Tên hiển thị tùy chọn
+  email      String?  @unique                        // Email tùy chọn
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  patient         Patient?
+  doctor          Doctor?
+  accessConsents  AccessConsent[]      @relation("GrantedToUser")
+  auditLogs       AuditLog[]
+  uploadedMedicalRecordAttachments MedicalRecordAttachment[]
+  emergencyAccess EmergencyAccessLog[] @relation("AccessedByUser")
+
+  @@map("users")
+}
+
+model Patient {
+  id                    String    @id @default(uuid())
+  userId                String    @unique @map("user_id")
+  fullName              String    @map("full_name")
+  dateOfBirth           DateTime? @map("date_of_birth") @db.Date
+  gender                Gender?
+  nationalId            String?   @unique @map("national_id")
+  insuranceNumber       String?   @unique @map("insurance_number")
+  bloodType             String?   @map("blood_type")
+  phone                 String?
+  address               String?
+  emergencyContactName  String?   @map("emergency_contact_name")
+  emergencyContactPhone String?   @map("emergency_contact_phone")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medicalRecords  MedicalRecord[]
+  allergies       Allergy[]
+  chronicDiseases ChronicDisease[]
+  surgeries       Surgery[]
+  prescriptions   Prescription[]
+  accessConsents  AccessConsent[]      @relation("PatientConsent")
+  billingRecords  BillingRecord[]
+  emergencyLogs   EmergencyAccessLog[] @relation("PatientEmergency")
+
+  @@map("patients")
+}
+
+model Doctor {
+  id                 String    @id @default(uuid())
+  userId             String    @unique @map("user_id")
+  fullName           String    @map("full_name")
+  licenseNumber      String?   @unique @map("license_number")
+  specialty          String?
+  facilityId         String?   @map("facility_id")
+  degree             String?
+  experienceYears    Int?      @map("experience_years")
+  licenseExpiryDate  DateTime? @map("license_expiry_date") @db.Date
+  blockchainVerified Boolean   @default(false) @map("blockchain_verified")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facility           Facility?        @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  visits             Visit[]
+  createdMedicalRecords MedicalRecord[] @relation("MedicalRecordCreator")
+  allergiesNoted     Allergy[]        @relation("NotedByDoctor")
+  chronicManaged     ChronicDisease[] @relation("ManagingDoctor")
+  surgeriesPerformed Surgery[]        @relation("SurgeonDoctor")
+  prescriptions      Prescription[]
+
+  @@map("doctors")
+}
+
+model Facility {
+  id            String       @id @default(uuid())
+  name          String
+  type          FacilityType
+  address       String?
+  licenseNumber String?      @unique @map("license_number")
+  didAddress    String?      @map("did_address")
+  contactPhone  String?      @map("contact_phone")
+  isVerified    Boolean      @default(false) @map("is_verified")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  // Relations
+  doctors           Doctor[]
+  visits            Visit[]
+  medicalRecords    MedicalRecord[]
+  surgeries         Surgery[]
+  emergencyLogs     EmergencyAccessLog[]
+  dispensingRecords DispensingRecord[]
+
+  @@map("facilities")
+}
+
+// ==================== NHÓM 2: HỒ SƠ BỆNH ÁN ====================
+
+model MedicalRecord {
+  id                   String   @id @default(uuid())
+  patientId            String   @map("patient_id")
+  createdByDoctorId    String?  @map("created_by_doctor_id")
+  facilityId           String?  @map("facility_id")
+  title                String?
+  diagnosisCode        String?  @map("diagnosis_code")
+  diagnosisDescription String?  @map("diagnosis_description")
+  notes                String?
+  blockchainHash       String?  @map("blockchain_hash")
+  blockchainTxHash     String?  @map("blockchain_tx_hash")
+  ipfsCid              String?  @map("ipfs_cid")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  patient         Patient                   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdByDoctor Doctor?                   @relation("MedicalRecordCreator", fields: [createdByDoctorId], references: [id], onDelete: SetNull)
+  facility        Facility?                 @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  visits          Visit[]
+  attachments     MedicalRecordAttachment[]
+
+  @@map("medical_records")
+}
+
+model MedicalRecordAttachment {
+  id             String   @id @default(uuid())
+  recordId       String   @map("record_id")
+  uploadedById   String?  @map("uploaded_by_id")
+  fileName       String   @map("file_name")
+  mimeType       String?  @map("mime_type")
+  fileSize       Int?     @map("file_size")
+  ipfsCid        String   @map("ipfs_cid")
+  ipfsUrl        String   @map("ipfs_url")
+  description    String?
+  blockchainHash String?  @map("blockchain_hash")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  record     MedicalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  uploadedBy User?         @relation(fields: [uploadedById], references: [id])
+
+  @@map("medical_record_attachments")
+}
+
+model Visit {
+  id                   String    @id @default(uuid())
+  recordId             String    @map("record_id")
+  doctorId             String    @map("doctor_id")
+  facilityId           String?   @map("facility_id")
+  visitDate            DateTime  @default(now()) @map("visit_date")
+  visitType            VisitType @default(OUTPATIENT) @map("visit_type")
+  chiefComplaint       String?   @map("chief_complaint")
+  diagnosisCode        String?   @map("diagnosis_code")
+  diagnosisDescription String?   @map("diagnosis_description")
+  treatmentPlan        String?   @map("treatment_plan")
+  notes                String?
+  blockchainTxHash     String?   @map("blockchain_tx_hash")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  record         MedicalRecord   @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  doctor         Doctor          @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  facility       Facility?       @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  vitalSigns     VitalSign[]
+  prescriptions  Prescription[]
+  billingRecords BillingRecord[]
+
+  @@map("visits")
+}
+
+model VitalSign {
+  id                     String   @id @default(uuid())
+  visitId                String   @map("visit_id")
+  recordedAt             DateTime @default(now()) @map("recorded_at")
+  temperature            Float?
+  bloodPressureSystolic  Int?     @map("blood_pressure_systolic")
+  bloodPressureDiastolic Int?     @map("blood_pressure_diastolic")
+  heartRate              Int?     @map("heart_rate")
+  respiratoryRate        Int?     @map("respiratory_rate")
+  oxygenSaturation       Float?   @map("oxygen_saturation")
+  weight                 Float?
+  height                 Float?
+
+  // Relations
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@map("vital_signs")
+}
+
+model Allergy {
+  id              String    @id @default(uuid())
+  patientId       String    @map("patient_id")
+  allergen        String
+  reactionType    String?   @map("reaction_type")
+  severity        Severity  @default(MILD)
+  notedByDoctorId String?   @map("noted_by_doctor_id")
+  notedDate       DateTime? @map("noted_date") @db.Date
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  patient       Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  notedByDoctor Doctor? @relation("NotedByDoctor", fields: [notedByDoctorId], references: [id])
+
+  @@map("allergies")
+}
+
+model ChronicDisease {
+  id               String        @id @default(uuid())
+  patientId        String        @map("patient_id")
+  icdCode          String?       @map("icd_code")
+  diseaseName      String        @map("disease_name")
+  diagnosedDate    DateTime?     @map("diagnosed_date") @db.Date
+  status           DiseaseStatus @default(ACTIVE)
+  managingDoctorId String?       @map("managing_doctor_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  managingDoctor Doctor? @relation("ManagingDoctor", fields: [managingDoctorId], references: [id])
+
+  @@map("chronic_diseases")
+}
+
+model Surgery {
+  id              String    @id @default(uuid())
+  patientId       String    @map("patient_id")
+  procedureName   String    @map("procedure_name")
+  surgeryDate     DateTime? @map("surgery_date") @db.Date
+  facilityId      String?   @map("facility_id")
+  surgeonDoctorId String?   @map("surgeon_doctor_id")
+  notes           String?
+  outcome         String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  patient       Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  facility      Facility? @relation(fields: [facilityId], references: [id])
+  surgeonDoctor Doctor?   @relation("SurgeonDoctor", fields: [surgeonDoctorId], references: [id])
+
+  @@map("surgeries")
+}
+
+// ==================== NHÓM 3: ĐƠN THUỐC ====================
+
+model Prescription {
+  id               String             @id @default(uuid())
+  visitId          String             @map("visit_id")
+  doctorId         String             @map("doctor_id")
+  patientId        String             @map("patient_id")
+  prescribedDate   DateTime           @default(now()) @map("prescribed_date")
+  status           PrescriptionStatus @default(ACTIVE)
+  digitalSignature String?            @map("digital_signature")
+  blockchainTxHash String?            @map("blockchain_tx_hash")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  // Relations
+  visit             Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  doctor            Doctor             @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient           Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  items             PrescriptionItem[]
+  dispensingRecords DispensingRecord[]
+
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id             String  @id @default(uuid())
+  prescriptionId String  @map("prescription_id")
+  drugName       String  @map("drug_name")
+  drugCode       String? @map("drug_code")
+  dosage         String?
+  frequency      String?
+  durationDays   Int?    @map("duration_days")
+  quantity       Int?
+  instructions   String?
+  isDispensed    Boolean @default(false) @map("is_dispensed")
+
+  // Relations
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@map("prescription_items")
+}
+
+model DispensingRecord {
+  id               String    @id @default(uuid())
+  prescriptionId   String    @map("prescription_id")
+  pharmacistId     String    @map("pharmacist_id")
+  pharmacyId       String?   @map("pharmacy_id")
+  dispensedAt      DateTime  @default(now()) @map("dispensed_at")
+  batchNumber      String?   @map("batch_number")
+  expiryDate       DateTime? @map("expiry_date") @db.Date
+  blockchainTxHash String?   @map("blockchain_tx_hash")
+
+  // Relations
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  pharmacy     Facility?    @relation(fields: [pharmacyId], references: [id], onDelete: SetNull)
+
+  @@map("dispensing_records")
+}
+
+// ==================== NHÓM 4: PHÂN QUYỀN TRUY CẬP ====================
+
+model AccessConsent {
+  id              String      @id @default(uuid())
+  patientId       String      @map("patient_id")
+  grantedToUserId String      @map("granted_to_user_id")
+  accessScope     AccessScope @default(FULL) @map("access_scope")
+  grantedAt       DateTime    @default(now()) @map("granted_at")
+  expiresAt       DateTime?   @map("expires_at")
+  isActive        Boolean     @default(true) @map("is_active")
+  grantedVia      String?     @map("granted_via") // blockchain tx hash
+
+  // Relations
+  patient       Patient @relation("PatientConsent", fields: [patientId], references: [id], onDelete: Cascade)
+  grantedToUser User    @relation("GrantedToUser", fields: [grantedToUserId], references: [id], onDelete: Cascade)
+
+  @@map("access_consents")
+}
+
+model EmergencyAccessLog {
+  id               String   @id @default(uuid())
+  patientId        String   @map("patient_id")
+  accessedByUserId String   @map("accessed_by_user_id")
+  facilityId       String?  @map("facility_id")
+  reason           String?
+  accessedAt       DateTime @default(now()) @map("accessed_at")
+  blockchainTxHash String?  @map("blockchain_tx_hash")
+
+  // Relations
+  patient    Patient   @relation("PatientEmergency", fields: [patientId], references: [id], onDelete: Cascade)
+  accessedBy User      @relation("AccessedByUser", fields: [accessedByUserId], references: [id], onDelete: Cascade)
+  facility   Facility? @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+
+  @@map("emergency_access_logs")
+}
+
+// ==================== NHÓM 5: AUDIT LOG & THANH TOÁN ====================
+
+model AuditLog {
+  id               String      @id @default(uuid())
+  userId           String?     @map("user_id")
+  action           AuditAction
+  targetTable      String?     @map("target_table")
+  targetId         String?     @map("target_id")
+  ipAddress        String?     @map("ip_address")
+  userAgent        String?     @map("user_agent")
+  blockchainTxHash String?     @map("blockchain_tx_hash")
+  timestamp        DateTime    @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("audit_logs")
+}
+
+model BillingRecord {
+  id               String        @id @default(uuid())
+  visitId          String        @map("visit_id")
+  patientId        String        @map("patient_id")
+  totalAmount      Float         @map("total_amount")
+  insuranceCovered Float         @default(0) @map("insurance_covered")
+  patientPaid      Float         @default(0) @map("patient_paid")
+  paymentStatus    PaymentStatus @default(PENDING) @map("payment_status")
+  paymentDate      DateTime?     @map("payment_date")
+  insuranceClaimId String?       @map("insurance_claim_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  visit   Visit   @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@map("billing_records")
+}
